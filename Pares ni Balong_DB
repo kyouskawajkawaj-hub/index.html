@@ -3,159 +3,188 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pares ni Balong - System Test</title>
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <title>Hataw | High-Accuracy OCR</title>
+    <script src="https://unpkg.com/tesseract.js@4.0.1/dist/tesseract.min.js"></script>
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background-color: #fdf2e9; padding: 15px; text-align: center; color: #444; }
-        .card { background: white; padding: 25px; border-radius: 20px; max-width: 450px; margin: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 2px solid #e67e22; }
-        h2 { color: #e67e22; margin-bottom: 5px; }
-        .menu-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
-        .qty-box { display: flex; align-items: center; gap: 10px; }
-        button.qty-btn { width: 35px; height: 35px; cursor: pointer; border-radius: 50%; border: 1px solid #e67e22; background: white; color: #e67e22; font-weight: bold; }
-        .total-display { background: #e67e22; color: white; padding: 15px; margin: 20px 0; border-radius: 12px; font-size: 24px; font-weight: bold; }
-        #status { font-weight: bold; margin: 15px 0; padding: 12px; border-radius: 8px; display: none; font-size: 14px; }
-        .btn-confirm { background: #27ae60; color: white; border: none; padding: 18px; width: 100%; border-radius: 10px; font-size: 18px; cursor: pointer; display: none; font-weight: bold; transition: 0.3s; }
-        .btn-confirm:disabled { background: #95a5a6; }
-        #loading-msg { display:none; color: #e67e22; font-weight: bold; margin-top: 10px; font-size: 13px; }
+        :root {
+            --primary: #00f2fe;
+            --bg: #0f172a;
+            --card: rgba(30, 41, 59, 0.9);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            background: var(--card);
+            backdrop-filter: blur(10px);
+            padding: 2rem;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 400px;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+        }
+
+        h2 { text-align: center; color: var(--primary); margin-top: 0; }
+
+        .upload-zone {
+            border: 2px dashed var(--primary);
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom: 20px;
+            transition: 0.3s;
+        }
+
+        .upload-zone:hover { background: rgba(0, 242, 254, 0.1); }
+
+        .field { margin-bottom: 15px; }
+        label { display: block; font-size: 0.75rem; color: #94a3b8; margin-bottom: 5px; }
+        input {
+            width: 100%;
+            padding: 12px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            color: white;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            border: none;
+            border-radius: 10px;
+            color: #0f172a;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        #status {
+            text-align: center;
+            font-size: 0.8rem;
+            margin-top: 10px;
+            color: var(--primary);
+        }
+
+        /* Hidden canvas for image processing */
+        #preProcessCanvas { display: none; }
     </style>
 </head>
 <body>
 
-<div class="card">
-    <h2>🍲 Pares ni Balong</h2>
-    <p style="font-size:12px; margin-top:0;">Cloud Database & AI Verification</p>
-    
-    <div id="menu">
-        <div class="menu-item"><span>Pares w/ Rice (₱85)</span><div class="qty-box"><button class="qty-btn" onclick="chg('Pares-Rice',85,-1)">-</button><span id="q_Pares-Rice">0</span><button class="qty-btn" onclick="chg('Pares-Rice',85,1)">+</button></div></div>
-        <div class="menu-item"><span>Regular Overload (₱130)</span><div class="qty-box"><button class="qty-btn" onclick="chg('Overload',130,-1)">-</button><span id="q_Overload">0</span><button class="qty-btn" onclick="chg('Overload',130,1)">+</button></div></div>
-        <div class="menu-item"><span>Softdrinks (₱25)</span><div class="qty-box"><button class="qty-btn" onclick="chg('Drinks',25,-1)">-</button><span id="q_Drinks">0</span><button class="qty-btn" onclick="chg('Drinks',25,1)">+</button></div></div>
+<div class="container">
+    <h2>Hataw Payment</h2>
+    <div class="upload-zone" onclick="document.getElementById('fileInput').click()">
+        <span id="labelText">📸 Tap to Scan Receipt</span>
+        <input type="file" id="fileInput" accept="image/*" style="display:none">
     </div>
 
-    <div class="total-display">TOTAL: ₱<span id="display_total">0</span></div>
+    <canvas id="preProcessCanvas"></canvas>
 
-    <p style="font-size:14px; font-weight:bold; margin-bottom:10px;">STEP 2: UPLOAD GCASH RECEIPT</p>
-    <input type="file" id="file_input" accept="image/*" onchange="processReceipt(event)">
-    
-    <div id="status"></div>
-    <div id="loading-msg">Processing... Please wait. ⏳</div>
+    <div class="field">
+        <label>REFERENCE NO.</label>
+        <input type="text" id="ref" placeholder="Scanning...">
+    </div>
+    <div class="field">
+        <label>AMOUNT</label>
+        <input type="text" id="amt" placeholder="Scanning...">
+    </div>
+    <div class="field">
+        <label>CUSTOMER NAME</label>
+        <input type="text" id="name" placeholder="Enter Name">
+    </div>
 
-    <button id="btn_send" class="btn-confirm" onclick="finalOrderSubmit()">PLACE ORDER NOW 🍜</button>
+    <button id="submit">SUBMIT TO DATABASE</button>
+    <div id="status">Ready</div>
 </div>
 
 <script>
-let total = 0;
-let orders = {};
-let finalStatus = "PENDING";
-let detectedName = "Unknown Sender";
-let receiptBase64 = "";
-let finalRef = "N/A";
-let finalAmt = 0;
+    const fileInput = document.getElementById('fileInput');
+    const status = document.getElementById('status');
+    const canvas = document.getElementById('preProcessCanvas');
+    const ctx = canvas.getContext('2d');
 
-function chg(id, price, val) {
-    if(!orders[id]) orders[id] = 0;
-    orders[id] += val;
-    if(orders[id] < 0) orders[id] = 0;
-    document.getElementById('q_'+id).innerText = orders[id];
-    
-    total = 0;
-    const p = { 'Pares-Rice':85, 'Overload':130, 'Drinks':25 };
-    for(let k in orders) total += orders[k] * (p[k] || 0);
-    document.getElementById('display_total').innerText = total;
-}
+    // SHEET.BEST URL
+    const API_URL = "https://api.sheetbest.com/sheets/989e6c7a-8489-4730-8c60-4da13ec62233";
 
-async function processReceipt(event) {
-    if(total === 0) { alert("Pumili muna sa menu!"); return; }
-    
-    const file = event.target.files[0];
-    const statusDiv = document.getElementById('status');
-    statusDiv.style.display = "block";
-    statusDiv.style.background = "#eee";
-    statusDiv.innerText = "🤖 AI is reading your receipt...";
+    fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
 
-    // Convert to Base64
-    const reader = new FileReader();
-    reader.onload = (e) => { receiptBase64 = e.target.result.split(',')[1]; };
-    reader.readAsDataURL(file);
-
-    try {
-        const { data: { text } } = await Tesseract.recognize(file, 'eng');
-        const cleanText = text.replace(/\s/g, '');
+        status.innerText = "Processing Image... ⏳";
         
-        const refMatch = cleanText.match(/\d{13}/);
-        const amtMatch = text.match(/(?:PHP|P|Amount|Total|Amt)\s?(\d+(?:\.\d{2})?)/i);
-        const nameMatch = text.match(/(?:From|Sender|Sent by|Name)\s?[:\-\n]\s?([A-Z\s\*]{3,25})/i);
+        // --- IMAGE PRE-PROCESSING (Para tumaas ang accuracy) ---
+        const img = new Image();
+        img.src = URL.createObjectURL(file);
+        img.onload = async () => {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            
+            // Convert to Grayscale & High Contrast
+            ctx.filter = 'grayscale(1) contrast(1.5)';
+            ctx.drawImage(img, 0, 0);
+            
+            const processedImage = canvas.toDataURL('image/png');
+            
+            // --- START OCR ---
+            try {
+                const { data: { text } } = await Tesseract.recognize(processedImage, 'eng', {
+                    tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz. ',
+                });
 
-        finalRef = refMatch ? refMatch[0] : "NOT_FOUND";
-        finalAmt = amtMatch ? parseFloat(amtMatch[1]) : 0;
-        let rawName = nameMatch ? nameMatch[1].trim() : "Unknown Sender";
-        detectedName = rawName.replace(/\s+/g, ' ');
+                console.log("Cleaned Text:", text);
 
-        const isRefOk = (finalRef.length === 13);
-        const isAmtOk = (finalAmt === total);
-        const hasStars = detectedName.includes('*') || detectedName === "Unknown Sender";
+                // Improved Regex
+                const refMatch = text.match(/(\d{4}\s\d{3}\s\d{6})|(\d{13})/);
+                const amtMatch = text.match(/(?:Amount|PHP|Php|₱)\s?(\d{1,3}(,\d{3})*(\.\d{2})?)/i);
 
-        if (isRefOk && isAmtOk && !hasStars) {
-            statusDiv.innerText = "✅ VERIFIED: " + detectedName;
-            statusDiv.style.background = "#d4edda";
-            finalStatus = "VERIFIED";
-        } else {
-            statusDiv.innerText = "⚠️ FOR AI REVIEW (LENS)";
-            statusDiv.style.background = "#f8d7da";
-            finalStatus = "FOR AI REVIEW (LENS)";
-        }
-        document.getElementById('btn_send').style.display = "block";
-    } catch (e) {
-        statusDiv.innerText = "Error reading image.";
-    }
-}
+                if (refMatch) document.getElementById('ref').value = refMatch[0].replace(/\s/g, '');
+                if (amtMatch) document.getElementById('amt').value = amtMatch[1].replace(/,/g, '');
 
-async function finalOrderSubmit() {
-    const btn = document.getElementById('btn_send');
-    const loading = document.getElementById('loading-msg');
-    btn.disabled = true;
-    loading.style.display = "block";
+                status.innerText = "✅ Scan Complete!";
+            } catch (err) {
+                status.innerText = "❌ Scan Error. Try again.";
+            }
+        };
+    });
 
-    try {
-        // 1. Upload sa ImgBB
-        loading.innerText = "☁️ Saving receipt to cloud...";
-        const formData = new FormData();
-        formData.append("image", receiptBase64);
-        
-        const imgbbRes = await fetch('https://api.imgbb.com/1/upload?key=64860b779435b5a6c113943362a74659', {
-            method: 'POST',
-            body: formData
-        });
-        const imgData = await imgbbRes.json();
-        const receiptUrl = imgData.data.url;
+    document.getElementById('submit').addEventListener('click', async () => {
+        const data = {
+            Reference: document.getElementById('ref').value,
+            Amount: document.getElementById('amt').value,
+            Name: document.getElementById('name').value,
+            Timestamp: new Date().toLocaleString()
+        };
 
-        // 2. Send sa Google Sheets via Sheet.best
-        loading.innerText = "📝 Updating orders database...";
-        const sysTime = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
-        const payload = [{
-            "Time_Stamp": sysTime,
-            "Name": detectedName,
-            "Amount": finalAmt,
-            "Ref_No": finalRef,
-            "Status": finalStatus,
-            "Receipt_File": receiptUrl
-        }];
+        if(!data.Reference || !data.Amount) return alert("Missing data!");
 
-        const sheetRes = await fetch('https://api.sheetbest.com/sheets/354edbdb-6d11-44a7-9006-11fa70aad06d', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-
-        if (sheetRes.ok) {
-            alert("🍜 ORDER PLACED SUCCESSFULY!\n\nStatus: " + finalStatus);
+        status.innerText = "Sending... 🚀";
+        try {
+            await fetch(API_URL, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(data)
+            });
+            alert("Payment Saved!");
             location.reload();
+        } catch (e) {
+            status.innerText = "❌ Error saving.";
         }
-    } catch (e) {
-        alert("System Error. Check connection.");
-        btn.disabled = false;
-        loading.style.display = "none";
-    }
-}
+    });
 </script>
+
 </body>
 </html>
