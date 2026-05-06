@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pares ni Balong - AI Verification</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #fdf2e9; text-align: center; padding: 20px; }
+        .card { background: white; padding: 30px; border-radius: 20px; max-width: 450px; margin: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 2px solid #e67e22; }
+        h2 { color: #d35400; margin-bottom: 5px; }
+        .preview-box { width: 100%; height: 200px; border: 2px dashed #bdc3c7; border-radius: 10px; margin: 15px 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fafafa; }
+        #previewImg { max-width: 100%; max-height: 100%; display: none; }
+        input[type="file"] { margin: 20px 0; }
+        .status-badge { padding: 10px; border-radius: 5px; font-weight: bold; margin-top: 15px; display: none; }
+        .verified { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .rejected { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .btn-order { background: #27ae60; color: white; border: none; padding: 15px 30px; border-radius: 10px; font-size: 18px; cursor: pointer; width: 100%; display: none; margin-top: 20px; }
+        #loading { display: none; color: #e67e22; font-weight: bold; }
+        .debug-data { font-size: 12px; color: #7f8c8d; text-align: left; background: #eee; padding: 10px; border-radius: 5px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>🍲 Pares ni Balong</h2>
+    <p style="color: #7f8c8d;">Online Ordering System</p>
+
+    <div class="preview-box" id="dropZone">
+        <span id="placeholder">Resibo Preview</span>
+        <img id="previewImg" src="#" alt="Receipt Preview">
+    </div>
+
+    <input type="file" id="receiptInput" accept="image/*" onchange="startAIScan(event)">
+    <p id="loading">✨ AI is cleaning and scanning the image... ✨</p>
+
+    <div id="statusBadge" class="status-badge"></div>
+
+    <div id="detailsBox" style="display:none; text-align: left;">
+        <label><b>Ref No:</b></label>
+        <input type="text" id="refOutput" style="width:100%; padding:8px; margin:5px 0;" readonly>
+        <label><b>Amount:</b></label>
+        <input type="text" id="amtOutput" style="width:100%; padding:8px; margin:5px 0;" readonly>
+    </div>
+
+    <button id="orderBtn" class="btn-order" onclick="submitToAdmin()">CONFIRM ORDER 🍜</button>
+</div>
+
+<script>
+// STEP 1: Image Enhancement (Lilinawin ang malabong screenshot)
+async function enhanceImage(file) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = img.width;
+                canvas.height = img.height;
+
+                // AI FILTERS: Ginawang B&W at tinaas ang contrast para mabasa ng OCR
+                ctx.filter = 'grayscale(100%) contrast(250%) brightness(110%)';
+                ctx.drawImage(img, 0, 0);
+                
+                resolve(canvas.toDataURL('image/jpeg', 0.9));
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+// STEP 2: Main AI Scan Process
+async function startAIScan(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // Show Preview
+    const preview = document.getElementById('previewImg');
+    const placeholder = document.getElementById('placeholder');
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = 'block';
+    placeholder.style.display = 'none';
+
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('statusBadge').style.display = 'none';
+    document.getElementById('orderBtn').style.display = 'none';
+
+    try {
+        // Enhance muna bago i-scan
+        const cleanedImage = await enhanceImage(file);
+        
+        // OCR Scan gamit ang Tesseract.js
+        const { data: { text } } = await Tesseract.recognize(cleanedImage, 'eng');
+        
+        // Cleanup text (Alisin ang spaces)
+        const cleanText = text.replace(/\s/g, '');
+        
+        // Regex Search para sa 13-digit GCash Ref No
+        const refMatch = cleanText.match(/\d{13}/);
+        // Regex Search para sa Amount (Pares price usually starts with P or PHP)
+        const amtMatch = text.match(/(?:PHP|P|Amount)\s?(\d+(?:\.\d{2})?)/i);
+
+        const refNo = refMatch ? refMatch[0] : null;
+        const amount = amtMatch ? amtMatch[1] : null;
+
+        document.getElementById('loading').style.display = 'none';
+        processResults(refNo, amount);
+
+    } catch (err) {
+        alert("System error! Pakisubukang muli.");
+        document.getElementById('loading').style.display = 'none';
+    }
+}
+
+// STEP 3: Comparison & Logic
+function processResults(ref, amt) {
+    const badge = document.getElementById('statusBadge');
+    const orderBtn = document.getElementById('orderBtn');
+    const details = document.getElementById('detailsBox');
+
+    details.style.display = 'block';
+    document.getElementById('refOutput').value = ref || "❌ Not Found";
+    document.getElementById('amtOutput').value = amt || "❌ Not Found";
+
+    if (ref && amt) {
+        badge.className = "status-badge verified";
+        badge.innerText = "✅ RECEIPT VERIFIED";
+        badge.style.display = "block";
+        orderBtn.style.display = "block";
+    } else {
+        badge.className = "status-badge rejected";
+        badge.innerText = "⚠️ UNABLE TO READ CLEARLY. TRY GOOGLE LENS FAIL-SAFE?";
+        badge.style.display = "block";
+        // Dito papasok yung idea mo na Google Lens Fail-safe
+        orderBtn.style.display = "block"; 
+        orderBtn.innerText = "SEND FOR MANUAL AI VERIFY";
+    }
+}
+
+async function submitToAdmin() {
+    const ref = document.getElementById('refOutput').value;
+    const amt = document.getElementById('amtOutput').value;
+
+    const payload = [{
+        Timestamp: new Date().toLocaleString(),
+        Name: "Online Order",
+        Amount: amt,
+        Ref_No: ref,
+        Status: ref.includes("❌") ? "FOR AI REVIEW (LENS)" : "VERIFIED"
+    }];
+
+    // I-send sa Sheet.best mo
+    const response = await fetch('https://api.sheetbest.com/sheets/354edbdb-6d11-44a7-9006-11fa70aad06d', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+
+    if (response.ok) {
+        alert("Order sent to Pares ni Balong Database!");
+    }
+}
+</script>
+
+</body>
+</html>
